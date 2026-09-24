@@ -1,0 +1,24 @@
+sru_nav_node:
+  ros__parameters:
+    depth_topic: /odin1/depth_img_competetion
+    odom_topic: /odin1/odometry_highfreq
+    joy_topic: /joy
+    goal_topic: /goal_pose
+    cmd_vel_topic: /cmd_vel
+    vae_model_path: ''
+    policy_model_path: ''
+    min_depth: 0.25
+    max_depth: 10.0
+    control_frequency: 5.0
+    policy_scale: [0.6, 0.3, 0.6]
+
+    # Odin1 currently reports twist in the odometry/world frame. Confirm this
+    # against the real device firmware again before hardware speed testing.
+    odom_twist_frame: world
+
+    # Safe default. Set false only for explicit no-deadman testing.
+    require_joystick: true
+
+    # Match Odin1 publishers: Reliable + Volatile.
+    depth_qos_depth: 2
+    odom_qos_depth: 50

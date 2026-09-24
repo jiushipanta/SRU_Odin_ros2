@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<launch>
+  <arg name="network_interface" default="eth0" />
+
+  <node pkg="unitree_control"
+        exec="unitree_vel_controller"
+        name="unitree_cmd_vel_controller"
+        output="screen">
+    <param name="network_interface" value="$(var network_interface)" />
+  </node>
+</launch>
