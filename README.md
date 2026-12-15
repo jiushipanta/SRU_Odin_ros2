@@ -1,8 +1,10 @@
-# sru_nav 启动与使用说明
+# Running sru_nav with Odin and Unitree Go2/Go2W
 
-本文档适用于 `/home/unitree/sru_ws` 工作空间，说明 Odin ROS Driver、sru_nav、unitree_control 的启动顺序、目标位置发送方式和速度输出检查方法。
+[简体中文](README_zh.md)
 
-## 1. ROS topic 数据链路
+This guide covers starting the Odin ROS Driver, `sru_nav`, and `unitree_control` in the `/home/unitree/sru_ws` workspace, sending navigation goals, and checking velocity commands.
+
+## 1. ROS topic flow
 
 ```text
 Odin ROS Driver
@@ -20,11 +22,13 @@ Odin ROS Driver
               Unitree Go2/Go2W
 ```
 
-注意：当前 sru_nav 的速度输出 topic 是 `/cmd_vel`，不是 `/vel_cmd`。
+`sru_nav` publishes velocity commands on `/cmd_vel`. The topic name `/vel_cmd` is incorrect for this setup.
 
-## 2. 推荐使用 4 个 Terminal
+## 2. Set up four terminals
 
-### Terminal 1：启动 Odin ROS Driver
+The terminal numbers identify each process. Follow the [startup sequence](#5-recommended-startup-sequence) to launch them in order.
+
+### Terminal 1 — Start the Odin ROS Driver
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -33,7 +37,7 @@ source /home/unitree/sru_ws/install/setup.bash
 ros2 launch odin_ros_driver odin1_ros2.launch.py
 ```
 
-该命令会启动：
+This launches the following processes.
 
 - `host_sdk_sample`
 - `pcd2depth_ros2_node`
@@ -41,31 +45,31 @@ ros2 launch odin_ros_driver odin1_ros2.launch.py
 - `image_overlay_node`
 - `rviz2`
 
-无图形界面的 SSH 环境中，`rviz2` 可能因为没有 X11 display 报错；这通常不影响 Odin 驱动、里程计和深度图节点。
+In a headless SSH session, `rviz2` may report an error if no X11 display is available. The Odin driver, odometry, and depth image nodes usually continue to work.
 
-检查 Odin topic：
+List the Odin topics.
 
 ```bash
 ros2 topic list | grep odin1
 ```
 
-检查 topic 类型：
+Check their message types.
 
 ```bash
 ros2 topic type /odin1/odometry_highfreq
 ros2 topic type /odin1/depth_img_competetion
 ```
 
-预期结果：
+Expected output
 
 ```text
 nav_msgs/msg/Odometry
 sensor_msgs/msg/Image
 ```
 
-### Terminal 2：启动 sru_nav
+### Terminal 2 — Start sru_nav
 
-先加载 ROS、工作空间和 Conda 环境：
+Load ROS, the workspace, and the Conda environment.
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -76,9 +80,7 @@ conda activate sru_nav_ros2
 export PYTHONNOUSERSITE=1
 ```
 
-#### 安全模式：需要 joystick 解锁
-
-正常使用推荐此模式：
+#### Joystick required (recommended)
 
 ```bash
 ros2 launch sru_nav_go2 sru_nav_go2.launch.py \
@@ -86,11 +88,11 @@ ros2 launch sru_nav_go2 sru_nav_go2.launch.py \
   require_joystick:=true
 ```
 
-此时即使收到目标，未通过 joystick 解锁时也会输出零速度。
+Until you enable motion with the joystick, `sru_nav` outputs zero velocity even after it receives a goal.
 
-#### 测试模式：不需要 joystick
+#### Test mode without a joystick
 
-仅在机器人周围安全、底盘不会误动作时使用：
+> **Warning** — This mode allows nonzero velocity commands without joystick input. Use it only when the area around the robot is clear and you have taken precautions against unintended motion.
 
 ```bash
 ros2 launch sru_nav_go2 sru_nav_go2.launch.py \
@@ -98,20 +100,18 @@ ros2 launch sru_nav_go2 sru_nav_go2.launch.py \
   require_joystick:=false
 ```
 
-该模式允许 sru_nav 输出非零速度指令。
-
-也可以直接启动导航节点：
+You can also run the navigation node directly in test mode.
 
 ```bash
 ros2 run sru_nav_go2 sru_nav_node \
   --ros-args -p require_joystick:=false
 ```
 
-### Terminal 3：启动 unitree_control
+### Terminal 3 — Start unitree_control
 
-> 安全提示：启动该节点会让机器人执行 `StandUp()` 和 `BalanceStand()`。启动前必须确认机器人周围无人、无障碍物，并且底盘有足够活动空间。
+> **Warning** — The controller calls `StandUp()` and `BalanceStand()` on startup. Before launching it, clear people and obstacles from the area and give the robot enough room to move.
 
-先加载 ROS、工作空间和 Unitree SDK 动态库：
+Load ROS and the workspace, then set the library path for the Unitree SDK.
 
 ```bash
 cd /home/unitree/sru_ws
@@ -122,22 +122,20 @@ unset RMW_IMPLEMENTATION
 export LD_LIBRARY_PATH=/opt/unitree_robotics/lib:$LD_LIBRARY_PATH
 ```
 
-确认连接机器人的网卡名称：
+Identify the network interface connected to the robot.
 
 ```bash
 ip -br addr
 ```
 
-当前主机连接机器人使用 `enP8p1s0`，启动命令为：
+On the reference host, the interface is `enP8p1s0`. Replace it with the interface shown by `ip -br addr` on your host if it differs.
 
 ```bash
 ros2 launch unitree_control unitree_control.launch.xml \
   network_interface:=enP8p1s0
 ```
 
-如果网卡名称不同，应使用 `ip -br addr` 显示的实际网卡替换 `enP8p1s0`。
-
-节点保持运行且机器人成功站立后，可在另一终端检查：
+Once the robot is standing and the controller is still running, run these checks in another terminal.
 
 ```bash
 ros2 node list
@@ -145,35 +143,37 @@ ros2 topic info /cmd_vel -v
 ros2 service list | grep classic_walk_mode
 ```
 
-预期节点列表包含：
+The node list should include the following entry.
 
 ```text
 /unitree_cmd_vel_controller
 ```
 
-以下可选功能错误不一定表示控制器启动失败：
+These errors affect optional features and may appear even when the controller starts successfully.
 
 ```text
 Failed to switch to AI Walk mode: 3203
 Failed to disable obstacle avoidance: 3203
 ```
 
-如果节点仍在运行且机器人状态正常，可以继续检查导航链路。不要为了测试控制器而手动向 `/cmd_vel` 发布非零速度。
+If the node stays running and the robot behaves normally, continue checking the navigation system. **Do not manually publish nonzero velocity commands to `/cmd_vel` to test the controller.**
 
-按 `Ctrl+C` 停止时，控制器会：
+#### Controller shutdown
 
-1. 调用 `StopMove()` 停止移动。
-2. 最多调用三次 `StandDown()`，尝试正常趴下。
-3. 如果 Go2W 的高层运动服务持续拒绝 `StandDown()`，调用 `Damp()` 进入阻尼模式作为回退。
-4. 等待 3 秒，让机器人姿态稳定后再退出。
+When you press `Ctrl+C`, the controller performs the following steps.
 
-当前 Go2W/SDK 环境的实测结果如下：
+1. Call `StopMove()` to stop motion.
+2. Call `StandDown()` up to three times to lower the robot normally.
+3. If the Go2W high-level motion service keeps rejecting `StandDown()`, call `Damp()` to enter damping mode.
+4. Wait three seconds for the robot to settle before exiting.
 
-- `StopMove()` 返回 `0`，能够正常停止运动。
-- `StandDown()` 连续三次返回 `-1`，机器人不会通过该接口正常趴下。
-- 回退调用 `Damp()` 返回 `0`，机器人能够趴下，但下降速度较快，不是平滑的趴下轨迹。
+Tests on the reference Go2W and SDK setup produced these results.
 
-典型退出日志：
+- `StopMove()` returned `0` and stopped the robot.
+- `StandDown()` returned `-1` on all three attempts. The robot remained standing.
+- `Damp()` returned `0`. The robot lowered quickly, without a smooth descent.
+
+Example shutdown log
 
 ```text
 [unitree_control] StopMove result: 0
@@ -186,25 +186,25 @@ Failed to disable obstacle avoidance: 3203
 [unitree_control] Safe shutdown completed using damping fallback.
 ```
 
-> **安全警告：** `Damp()` 是阻尼/泄力回退，不是受控的平滑趴下动作。按 `Ctrl+C` 后机身会较快降低。测试前必须保证地面平整、清空机器人周围区域、让人员远离，并避免机器人携带易损设备或处于台阶、斜坡等危险位置。
+> **Warning** — The `Damp()` fallback releases torque and can cause the body to drop quickly after you press `Ctrl+C`. It does not provide a controlled descent. Before testing, place the robot on level ground away from steps and slopes, clear the area, keep people away, and remove fragile equipment from the robot.
 
-### Terminal 4：发送目标位置
+### Terminal 4 — Send a navigation goal
 
-目标 topic：
+Publish a goal on this topic.
 
 ```text
 /goal_pose
 ```
 
-消息类型：
+Use the following message type.
 
 ```text
 geometry_msgs/msg/PoseStamped
 ```
 
-目标坐标使用 `odom` 坐标系。
+Specify the goal in the `odom` frame used by Odin odometry.
 
-发送目标 `(2.0, 0.0, 0.0)`：
+To send the goal `(2.0, 0.0, 0.0)`, run the following commands.
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -214,7 +214,7 @@ ros2 topic pub --once /goal_pose \
   "{header: {frame_id: odom}, pose: {position: {x: 2.0, y: 0.0, z: 0.0}, orientation: {w: 1.0}}}"
 ```
 
-发送目标 `(1.0, -0.5, 0.0)`：
+To send the goal `(1.0, -0.5, 0.0)`, use this example.
 
 ```bash
 ros2 topic pub --once /goal_pose \
@@ -222,82 +222,80 @@ ros2 topic pub --once /goal_pose \
   "{header: {frame_id: odom}, pose: {position: {x: 1.0, y: -0.5, z: 0.0}, orientation: {w: 1.0}}}"
 ```
 
-注意：
+- Set `frame_id` to `odom`.
+- For the identity quaternion, set `orientation.w` to `1.0` and leave the other components at zero.
+- Positions are absolute coordinates in Odin’s odometry frame.
 
-- `frame_id` 应为 `odom`
-- 四元数至少需要设置 `orientation.w: 1.0`
-- 目标位置是 Odin odometry 使用的世界/odom 坐标
+## 3. Check velocity commands
 
-## 3. 查看速度输出
-
-查看连续速度指令：
+Stream velocity commands.
 
 ```bash
 ros2 topic echo /cmd_vel
 ```
 
-只查看一条：
+Read a single command.
 
 ```bash
 ros2 topic echo /cmd_vel --once
 ```
 
-检查消息类型：
+Check the message type.
 
 ```bash
 ros2 topic type /cmd_vel
 ```
 
-预期结果：
+Expected output
 
 ```text
 geometry_msgs/msg/Twist
 ```
 
-检查发布者和订阅者：
+List publishers and subscribers.
 
 ```bash
 ros2 topic info /cmd_vel -v
 ```
 
-## 4. 检查传感器数据
+## 4. Check sensor data
 
-检查里程计频率：
+Measure the odometry publishing rate.
 
 ```bash
 ros2 topic hz /odin1/odometry_highfreq
 ```
 
-检查深度图频率：
+Measure the depth image publishing rate.
 
 ```bash
 ros2 topic hz /odin1/depth_img_competetion
 ```
 
-查看运行节点：
+List running nodes.
 
 ```bash
 ros2 node list
 ```
 
-## 5. 推荐启动顺序
+## 5. Recommended startup sequence
 
-1. Terminal 1 启动 Odin ROS Driver
-2. 等待出现 `Device ready and streams activated`
-3. Terminal 3 启动 `unitree_control`，确认机器人成功站立且节点持续运行
-4. Terminal 2 启动 sru_nav
-5. 确认出现 `Navigation policy ready`
-6. Terminal 4 发布 `/goal_pose`
-7. 在 Terminal 4 或额外窗口观察 `/cmd_vel`
+1. Start the Odin ROS Driver in Terminal 1.
+2. Wait for `Device ready and streams activated`.
+3. Start `unitree_control` in Terminal 3. Confirm that the robot stands up and the node stays running.
+4. Start `sru_nav` in Terminal 2.
+5. Wait for `Navigation policy ready`.
+6. Publish a goal on `/goal_pose` in Terminal 4.
+7. Monitor `/cmd_vel` in Terminal 4 or another terminal.
 
-## 6. 停止顺序
+## 6. Shutdown sequence
 
-优先停止速度发布者，再停止机器人控制器，最后停止传感器驱动：
+Stop the velocity publisher first, then the robot controller, and finally the sensor driver.
 
 ```text
-Terminal 2: Ctrl+C    # 停止 sru_nav，停止产生新的速度指令
-Terminal 3: Ctrl+C    # StopMove 后 StandDown，让机器人趴下
-Terminal 1: Ctrl+C    # 停止 Odin Driver
+Terminal 2: Ctrl+C    # Stop sru_nav so it stops generating velocity commands
+Terminal 3: Ctrl+C    # Stop motion and lower the robot (Damp fallback possible)
+Terminal 1: Ctrl+C    # Stop the Odin ROS Driver
 ```
 
-使用 `require_joystick=false` 时，应先停止 sru_nav，确认不再产生速度指令，再停止 `unitree_control`。
+When using `require_joystick=false`, stop `sru_nav` and verify that velocity commands have stopped before shutting down `unitree_control`.
